@@ -6030,7 +6030,7 @@
             "dist": {
                 "type": "path",
                 "url": "../laravel-newebpay",
-                "reference": "1cb8f4dc0e24bae9bf27d3f7004702dc1d5851d8"
+                "reference": "90b356492de43649fef92951e9775b8d19ddb1f7"
             },
             "require": {
                 "guzzlehttp/guzzle": ">=7.2",
