@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
             '/payment/return/callback',
             '/payment/notify/callback',
             '/payment/customer/callback',
+            '/payment/period/return/callback',
+            '/payment/period/notify/callback',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

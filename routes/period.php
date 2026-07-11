@@ -12,6 +12,9 @@ Route::prefix('/payment')->group(function () {
     //
     // http://localhost:8000/payment/period/basic
     //
+    // 4000-2211-1111-1111 (一次付清+分期付款)
+    // 4003-5511-1111-1111 (紅利折抵)
+    //
     // 每月 15 日扣款，共授權 12 期，立即執行委託金額授權
     Route::get('/period/basic', function () {
         return NewebPay::period()
@@ -27,6 +30,8 @@ Route::prefix('/payment')->group(function () {
     });
 
     // 5-2. 測試 ReturnUrl (首次付款完成後返回商店網址)
+    //
+    // http://localhost:8000/payment/period/return
     Route::get('/period/return', function () {
         return NewebPay::period()
             ->create()
@@ -65,6 +70,8 @@ Route::prefix('/payment')->group(function () {
     });
 
     // 5-3. 測試 NotifyUrl (每期授權結果通知，以幕後方式回傳給商店)
+    //
+    // http://localhost:8000/payment/period/notify
     Route::get('/period/notify', function () {
         return NewebPay::period()
             ->create()
