@@ -63,9 +63,7 @@ Route::prefix('/payment')->group(function () {
             ->withAmount(1050)
             ->withItemDescription('測試商品')
             ->withEmail('customer@example.com')
-            ->withPaymentMethods([
-                'VACC' => true,
-            ])
+            ->withAtmTransfer()
             ->withCustomerUrl('/payment/customer/callback')
             ->submit();
     });

@@ -63,9 +63,9 @@ Route::prefix('/payment')->group(function () {
             'authCode' => $result->authCode(),
             'respondCode' => $result->respondCode(),
             'authBank' => $result->authBank(),
-            'authBankName' => $result->authBankName(),
+            'authBankName' => $result->authBank()->label(),
             'paymentMethod' => $result->paymentMethod(),
-            'paymentMethodName' => $result->paymentMethodName(),
+            'paymentMethodName' => $result->paymentMethod()->label(),
         ]);
     });
 

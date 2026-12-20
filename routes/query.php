@@ -26,7 +26,7 @@ Route::prefix('/payment')->group(function () {
             'status' => $result->status(),
             'message' => $result->message(),
             'isSuccess' => $result->isSuccess(),
-            'merchantId' => $result->merchantId(),
+            'merchantId' => $result->merchantID(),
             'tradeNo' => $result->tradeNo(),
             'orderNo' => $result->orderNo(),
             'amount' => $result->amount(),
@@ -35,7 +35,7 @@ Route::prefix('/payment')->group(function () {
             'createTime' => $result->createTime(),
             'payTime' => $result->payTime(),
             'fundTime' => $result->fundTime(),
-            'credit' => $result->paymentType() === PaymentType::CREDIT->value ? [
+            'credit' => $result->hasCredit() ? [
                 'respondCode' => $result->credit()->respondCode(),
                 'auth' => $result->credit()->auth(),
                 'ECI' => $result->credit()->ECI(),
@@ -48,35 +48,35 @@ Route::prefix('/payment')->group(function () {
                 'instFirst' => $result->credit()->instFirst(),
                 'instEach' => $result->credit()->instEach(),
                 'paymentMethod' => $result->credit()->paymentMethod(),
-                'paymentMethodName' => $result->credit()->paymentMethodName(),
+                'paymentMethodName' => $result->credit()->paymentMethod()->label(),
                 'card6No' => $result->credit()->card6No(),
                 'card4No' => $result->credit()->card4No(),
                 'authBank' => $result->credit()->authBank(),
-                'authBankName' => $result->credit()->authBankName(),
+                'authBankName' => $result->credit()->authBank()->label(),
             ] : null,
-            'paymentStatus' => $result->paymentType() === PaymentType::CVS->value || $result->paymentType() === PaymentType::BARCODE->value ? [
+            'paymentStatus' => $result->hasPaymentStatus() ? [
                 'payInfo' => $result->paymentStatus()->payInfo(),
                 'expireDate' => $result->paymentStatus()->expireDate(),
                 'orderStatus' => $result->paymentStatus()->orderStatus(),
             ] : null,
-            'lgs' => $result->paymentType() === PaymentType::CVSCOM->value ? [
+            'lgs' => $result->hasLgs() ? [
                 'storeCode' => $result->lgs()->storeCode(),
                 'storeName' => $result->lgs()->storeName(),
                 'storeType' => $result->lgs()->storeType(),
                 'lgsNo' => $result->lgs()->lgsNo(),
                 'lgsType' => $result->lgs()->lgsType(),
             ] : null,
-            'digitalWallet' => $result->paymentType() === PaymentType::ESUNWALLET->value || $result->paymentType() === PaymentType::TAIWANPAY->value ? [
+            'digitalWallet' => $result->hasDigitalWallet() ? [
                 'respondCode' => $result->digitalWallet()->respondCode(),
                 'closeAmt' => $result->digitalWallet()->closeAmt(),
                 'closeStatus' => $result->digitalWallet()->closeStatus(),
-                'backBalance' => $result->digitalWallet()->backBalance(),
+                'backBalance' => $result->paymentType() !== PaymentType::LINEPAY ? $result->digitalWallet()->backBalance() : null,
                 'backStatus' => $result->digitalWallet()->backStatus(),
                 'respondMsg' => $result->digitalWallet()->respondMsg(),
                 'paymentMethod' => $result->digitalWallet()->paymentMethod(),
-                'paymentMethodName' => $result->digitalWallet()->paymentMethodName(),
+                'paymentMethodName' => $result->digitalWallet()->paymentMethod()->label(),
                 'authBank' => $result->digitalWallet()->authBank(),
-                'authBankName' => $result->digitalWallet()->authBankName(),
+                'authBankName' => $result->digitalWallet()->authBank()->label(),
             ] : null,
         ]);
     });
@@ -99,7 +99,7 @@ Route::prefix('/payment')->group(function () {
             'status' => $result->status(),
             'message' => $result->message(),
             'isSuccess' => $result->isSuccess(),
-            'merchantId' => $result->merchantId(),
+            'merchantId' => $result->merchantID(),
             'tradeNo' => $result->tradeNo(),
             'orderNo' => $result->orderNo(),
             'amount' => $result->amount(),
