@@ -34,7 +34,7 @@ Route::prefix('/payment')->group(function () {
             'paymentType' => $result->paymentType(),
             'createTime' => $result->createTime(),
             'payTime' => $result->payTime(),
-            'fundTime' => $result->fundTime(),
+            'fundTime' => $result->fundTime()?->toDateString(),
             'credit' => $result->hasCredit() ? [
                 'respondCode' => $result->credit()->respondCode(),
                 'auth' => $result->credit()->auth(),
@@ -107,7 +107,7 @@ Route::prefix('/payment')->group(function () {
             'paymentType' => $result->paymentType(),
             'createTime' => $result->createTime(),
             'payTime' => $result->payTime(),
-            'fundTime' => $result->fundTime(),
+            'fundTime' => $result->fundTime()?->toDateString(),
             'shopMerchantId' => $result->shopMerchantId(),
         ]);
     });

@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Ycs77\NewebPay\Enums\LangType;
 use Ycs77\NewebPay\Facades\NewebPay;
 
 // 5. 信用卡定期定額委託
@@ -29,24 +30,47 @@ Route::prefix('/payment')->group(function () {
             ->submit();
     });
 
-    // 5-2. 測試 ReturnUrl (首次付款完成後返回商店網址)
+    // 5-2. 建立委託並返回商店。預設每月 15 日扣款、共 12 期、立即授權。
     //
     // http://localhost:8000/payment/period/return
-    Route::get('/period/return', function () {
-        return NewebPay::period()
+    // http://localhost:8000/payment/period/return?lang=en&unlimited=1 （無限期須先申請 CAU）
+    // http://localhost:8000/payment/period/return?first=2027-03-01 （改成未來日期，之後每隔 2 天授權）
+    Route::get('/period/return', function (Request $request) {
+        $request->validate([
+            'lang' => ['sometimes', 'in:zh-tw,en'],
+            'unlimited' => ['sometimes', 'boolean'],
+            'first' => ['sometimes', 'date_format:Y-m-d', 'after:today'],
+        ]);
+
+        $builder = NewebPay::period()
             ->create()
             ->withOrder('Period'.time())
             ->withAmount(1050)
             ->withItemDescription('測試定期定額商品')
             ->withEmail('customer@example.com')
-            ->monthly(15)
-            ->times(12)
-            ->startWithImmediateAuth()
-            ->withReturnUrl('/payment/period/return/callback')
-            ->submit();
+            ->withReturnUrl('/payment/period/return/callback');
+
+        if ($request->has('lang')) {
+            $builder->withLang(LangType::from($request->query('lang')));
+        }
+
+        if ($request->boolean('unlimited')) {
+            $builder->unlimitedTimes();
+        } else {
+            $builder->times(12);
+        }
+
+        if ($first = $request->date('first', 'Y-m-d')) {
+            $builder->everyFewDays(2)->startWithoutAuth()->firstChargeAt($first->year, $first->month, $first->day);
+        } else {
+            $builder->monthly(15)->startWithImmediateAuth();
+        }
+
+        return $builder->submit();
     });
     Route::post('/period/return/callback', function (Request $request) {
         $result = NewebPay::periodResult($request);
+
         return response()->json([
             'raw' => $result->toArray(),
             'status' => $result->status(),
@@ -54,18 +78,20 @@ Route::prefix('/payment')->group(function () {
             'merchantID' => $result->merchantID(),
             'orderNo' => $result->orderNo(),
             'periodNo' => $result->periodNo(),
+            'queryUrl' => route('period.query', ['order' => $result->orderNo(), 'period' => $result->periodNo()]),
             'periodType' => $result->periodType(),
             'periodAmount' => $result->periodAmount(),
             'authTimes' => $result->authTimes(),
+            'authTime' => $result->authTime()?->toDateTimeString(),
             'dateArray' => $result->dateArray(),
             'tradeNo' => $result->tradeNo(),
             'cardNo' => $result->cardNo(),
             'authCode' => $result->authCode(),
             'respondCode' => $result->respondCode(),
             'authBank' => $result->authBank(),
-            'authBankName' => $result->authBank()->label(),
+            'authBankName' => $result->authBank()?->label(),
             'paymentMethod' => $result->paymentMethod(),
-            'paymentMethodName' => $result->paymentMethod()->label(),
+            'paymentMethodName' => $result->paymentMethod()?->label(),
         ]);
     });
 
@@ -87,7 +113,18 @@ Route::prefix('/payment')->group(function () {
     });
     Route::post('/period/notify/callback', function (Request $request) {
         $result = NewebPay::periodNotify($request);
-        logger()->info('NewebPay Period NotifyUrl Callback', $result->toArray());
+        logger()->info('NewebPay Period NotifyUrl Callback', [
+            'orderNo' => $result->orderNo(),
+            'periodNo' => $result->periodNo(),
+            'periodOrderNo' => $result->periodOrderNo(),
+            'respondCode' => $result->respondCode(),
+            'authAmount' => $result->authAmount(),
+            'authDate' => $result->authDate()->toDateTimeString(),
+            'alreadyTimes' => $result->alreadyTimes(),
+            'totalTimes' => $result->totalTimes(),
+            'nextAuthDate' => $result->nextAuthDate()->toDateString(),
+            'authBankName' => $result->authBank()?->label(),
+        ]);
     });
 
     // 5-4. 暫停委託
@@ -110,7 +147,7 @@ Route::prefix('/payment')->group(function () {
             'orderNo' => $result->orderNo(),
             'periodNo' => $result->periodNo(),
             'periodStatus' => $result->periodStatus(),
-            'newNextTime' => $result->newNextTime(),
+            'newNextTime' => $result->newNextTime()?->toDateString(),
         ]);
     });
 
@@ -134,7 +171,7 @@ Route::prefix('/payment')->group(function () {
             'orderNo' => $result->orderNo(),
             'periodNo' => $result->periodNo(),
             'periodStatus' => $result->periodStatus(),
-            'newNextTime' => $result->newNextTime(),
+            'newNextTime' => $result->newNextTime()?->toDateString(),
         ]);
     });
 
@@ -158,25 +195,48 @@ Route::prefix('/payment')->group(function () {
             'orderNo' => $result->orderNo(),
             'periodNo' => $result->periodNo(),
             'periodStatus' => $result->periodStatus(),
-            'newNextTime' => $result->newNextTime(),
+            'newNextTime' => $result->newNextTime()?->toDateString(),
         ]);
     });
 
-    // 5-7. 修改委託金額
+    // 5-7. 修改委託內容，只送出指定的欄位。times 是修改後的總期數。
     //
-    // http://localhost:8000/payment/period/alter?order=Period1234567890&period=NEWEBPAY_PERIOD_NO&amount=2000
-    //
-    // 需帶入「商店訂單編號 + 委託單號 + 新的委託金額」進行修改
-    // 同時將扣款週期改為每月 15 日，授權期數改為 6 期
+    // http://localhost:8000/payment/period/alter?order=Period1234567890&period=NEWEBPAY_PERIOD_NO&amount=2000&monthly=15&times=6
+    // http://localhost:8000/payment/period/alter?order=Period1234567890&period=NEWEBPAY_PERIOD_NO&expiry=2029-08&times=12
+    // http://localhost:8000/payment/period/alter?order=Period1234567890&period=NEWEBPAY_PERIOD_NO&notify=1
     Route::get('/period/alter', function (Request $request) {
-        $result = NewebPay::period()
+        $request->validate([
+            'order' => ['required', 'string'],
+            'period' => ['required', 'string'],
+            'amount' => ['required_without_all:monthly,times,notify', 'integer', 'min:1'],
+            'monthly' => ['sometimes', 'integer', 'between:1,31'],
+            'times' => ['required_with:expiry', 'integer', 'between:1,99'],
+            'expiry' => ['sometimes', 'date_format:Y-m'],
+            'notify' => ['sometimes', 'in:1'],
+        ]);
+
+        $builder = NewebPay::period()
             ->alter()
             ->withOrder($request->query('order'))
-            ->withPeriod($request->query('period'))
-            ->withAmount((int) $request->query('amount'))
-            ->monthly(15)
-            ->times(6)
-            ->send();
+            ->withPeriod($request->query('period'));
+
+        if ($request->has('amount')) {
+            $builder->withAmount($request->integer('amount'));
+        }
+        if ($request->has('monthly')) {
+            $builder->monthly($request->integer('monthly'));
+        }
+        if ($request->has('times')) {
+            $builder->times($request->integer('times'));
+        }
+        if ($expiry = $request->date('expiry', '!Y-m')) {
+            $builder->creditExpiredAt($expiry->year, $expiry->month);
+        }
+        if ($request->boolean('notify')) {
+            $builder->withNotifyUrl('/payment/period/notify/callback');
+        }
+
+        $result = $builder->send();
 
         return response()->json([
             'raw' => $result->toArray(),
@@ -189,9 +249,46 @@ Route::prefix('/payment')->group(function () {
             'periodType' => $result->periodType(),
             'periodPoint' => $result->periodPoint(),
             'periodTimes' => $result->periodTimes(),
+            'creditExpiredAt' => $result->creditExpiredAt()?->format('Y-m'),
+            'notifyUrl' => $result->notifyUrl(),
             'newNextAmount' => $result->newNextAmount(),
-            'newNextTime' => $result->newNextTime(),
+            'newNextTime' => $result->newNextTime()?->toDateString(),
         ]);
     });
+
+    // 5-8. 查詢委託單。isSuccess 只代表查詢成功，委託狀態看 periodStatus。
+    //
+    // http://localhost:8000/payment/period/query?order=Period1234567890&period=NEWEBPAY_PERIOD_NO
+    Route::get('/period/query', function (Request $request) {
+        $request->validate([
+            'order' => ['required', 'string'],
+            'period' => ['required', 'string'],
+        ]);
+
+        $result = NewebPay::period()
+            ->query()
+            ->withOrder($request->query('order'))
+            ->withPeriod($request->query('period'))
+            ->send();
+
+        return response()->json([
+            'raw' => $result->toArray(),
+            'status' => $result->status(),
+            'message' => $result->message(),
+            'isSuccess' => $result->isSuccess(),
+            'merchantID' => $result->merchantID(),
+            'orderNo' => $result->orderNo(),
+            'periodNo' => $result->periodNo(),
+            'periodStatus' => $result->periodStatus(),
+            'periodStatusName' => $result->periodStatus()->label(),
+            'periodAmount' => $result->periodAmount(),
+            'periodType' => $result->periodType(),
+            'periodPoint' => $result->periodPoint(),
+            'createDate' => $result->createDate()->toDateString(),
+            'totalTimes' => $result->totalTimes(),
+            'alreadyTimes' => $result->alreadyTimes(),
+            'nextAuthDate' => $result->nextAuthDate()->toDateString(),
+        ]);
+    })->name('period.query');
 
 });

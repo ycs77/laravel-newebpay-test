@@ -69,7 +69,11 @@ Route::prefix('/payment')->group(function () {
     });
     Route::post('/customer/callback', function (Request $request) {
         $result = NewebPay::customer($request);
-        return response()->json($result->toArray());
+        return response()->json([
+            ...$result->toArray(),
+            'expireDate' => $result->expireDate()?->toDateString(),
+            'expireTime' => $result->expireTime()?->toTimeString(),
+        ]);
     });
 
     // 1-5. 測試 ClientBackUrl (付款時點擊「返回按鈕」的網址)
