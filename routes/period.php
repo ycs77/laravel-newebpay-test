@@ -3,7 +3,10 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Ycs77\NewebPay\Enums\LangType;
+use Ycs77\NewebPay\Exceptions\DecryptException;
+use Ycs77\NewebPay\Exceptions\NewebPayException;
 use Ycs77\NewebPay\Facades\NewebPay;
+use Ycs77\NewebPay\Results\Period\CreateResult;
 
 // 5. 信用卡定期定額委託
 
@@ -69,7 +72,13 @@ Route::prefix('/payment')->group(function () {
         return $builder->submit();
     });
     Route::post('/period/return/callback', function (Request $request) {
-        $result = NewebPay::periodResult($request);
+        try {
+            $result = NewebPay::periodResult($request);
+        } catch (NewebPayException $e) {
+            return response()->json(['status' => $e->getApiStatus(), 'message' => $e->getApiMessage()], 422);
+        } catch (DecryptException) {
+            return response()->json(['message' => '委託回傳資料無效'], 400);
+        }
 
         return response()->json([
             'raw' => $result->toArray(),
@@ -95,7 +104,7 @@ Route::prefix('/payment')->group(function () {
         ]);
     });
 
-    // 5-3. 測試 NotifyUrl (每期授權結果通知，以幕後方式回傳給商店)
+    // 5-3. 測試 NotifyUrl（建立委託與每期授權的幕後通知）
     //
     // http://localhost:8000/payment/period/notify
     Route::get('/period/notify', function () {
@@ -112,19 +121,26 @@ Route::prefix('/payment')->group(function () {
             ->submit();
     });
     Route::post('/period/notify/callback', function (Request $request) {
-        $result = NewebPay::periodNotify($request);
-        logger()->info('NewebPay Period NotifyUrl Callback', [
-            'orderNo' => $result->orderNo(),
-            'periodNo' => $result->periodNo(),
-            'periodOrderNo' => $result->periodOrderNo(),
-            'respondCode' => $result->respondCode(),
-            'authAmount' => $result->authAmount(),
-            'authDate' => $result->authDate()->toDateTimeString(),
-            'alreadyTimes' => $result->alreadyTimes(),
-            'totalTimes' => $result->totalTimes(),
-            'nextAuthDate' => $result->nextAuthDate()->toDateString(),
-            'authBankName' => $result->authBank()?->label(),
-        ]);
+        try {
+            $result = NewebPay::periodNotify($request);
+        } catch (NewebPayException|DecryptException) {
+            logger()->warning('NewebPay 定期定額通知無效');
+
+            return response()->noContent(400);
+        }
+
+        if ($result->isFail()) {
+            logger()->warning('NewebPay 每期授權失敗', ['status' => $result->status()]);
+        } elseif ($result instanceof CreateResult) {
+            logger()->info('NewebPay 委託建立成功', ['authTimes' => $result->authTimes()]);
+        } else {
+            logger()->info('NewebPay 每期授權成功', [
+                'alreadyTimes' => $result->alreadyTimes(),
+                'totalTimes' => $result->totalTimes(),
+            ]);
+        }
+
+        return response()->noContent(200);
     });
 
     // 5-4. 暫停委託
